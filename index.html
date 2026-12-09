@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <!-- PAGE TITLE: This shows up on your web browser's tab -->
+  <!-- KID TIP: You can rename this to your own science fair project name! -->
+  <title>WaterQuality — Telemetry & Diagnostics</title>
+  
+  <!-- LINK TO STYLESHEET: This connects your HTML skeleton to style.css for colors and layouts -->
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+
+  <!-- =========================================================================
+       SECTION 1: TOP NAVIGATION BAR (The Google-Style Header)
+       What it does: Sits at the top with your logo, refresh buttons, and file loader.
+       KID TIP: You can change the 💧 emoji or the project name below!
+       ========================================================================= -->
+  <header class="top-nav">
+    <!-- Brand / Logo Area -->
+    <div class="nav-brand">
+      <!-- You can swap this emoji for a 🐟, 🌊, 🧪, or 🚀! -->
+      <span class="logo-icon">💧</span>
+      <div class="brand-text">
+        <h1 class="app-title">WaterQuality</h1>
+        <span class="app-tagline">Local Telemetry, Diagnostics & Analytics</span>
+      </div>
+    </div>
+
+    <!-- Controls & Action Buttons Area -->
+    <div class="nav-controls">
+      <!-- Status Badge: Shows a green dot when connected to the CSV file -->
+      <div class="status-indicator" id="statusIndicator">
+        <span class="status-dot online"></span>
+        <span class="status-text" id="statusText">Connected to CSV</span>
+      </div>
+
+      <!-- Auto-Refresh Dropdown: Controls how often the page checks the CSV for new data -->
+      <div class="control-group">
+        <label for="pollInterval" class="control-label">Refresh:</label>
+        <select id="pollInterval" class="minimal-select">
+          <option value="0">Manual</option>
+          <option value="2000" selected>Every 2s (Fast)</option>
+          <option value="5000">Every 5s (Normal)</option>
+          <option value="10000">Every 10s (Slow)</option>
+        </select>
+        <!-- Manual refresh button -->
+        <button id="btnRefresh" class="btn btn-secondary" title="Manually re-read CSV">↻ Refresh</button>
+      </div>
+
+      <!-- File and Entry Buttons -->
+      <div class="control-group">
+        <!-- "Open CSV" lets you pick a different CSV file from your computer -->
+        <label for="filePicker" class="btn btn-secondary" title="Load custom CSV file">📂 Open CSV</label>
+        <input type="file" id="filePicker" accept=".csv" style="display: none;">
+        
+        <!-- "⚙️ Calibrate" opens the sensor calibration pop-up window -->
+        <button id="btnOpenCalibration" class="btn btn-secondary" title="Fine-tune live sensor readings">⚙️ Calibrate</button>
+
+        <!-- "+ Manual Entry" opens a pop-up window so you can type in your own water test results -->
+        <button id="btnAddEntry" class="btn btn-primary">+ Manual Entry</button>
+        
+        <!-- "Export" downloads the current data as a new CSV file to your Downloads folder -->
+        <button id="btnExportCsv" class="btn btn-secondary" title="Download active CSV">⬇ Export</button>
+
+        <!-- "❓ Help" opens the interactive system & WQI calculations guide -->
+        <button id="btnOpenHelp" class="btn btn-secondary" title="How this dashboard and calculations work">❓ Help</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       MAIN CONTAINER: Holds all the content cards, charts, and tables
+       ========================================================================= -->
+  <main class="main-container">
+
+    <!-- =======================================================================
+         SECTION 2: OVERVIEW BAR & WATER QUALITY SCORE BANNER
+         What it does: Shows the master health score of the water (from 0 to 100)
+         KID TIP: 90-100 is super clean, while under 55 means the water needs help!
+         ======================================================================= -->
+    <section class="overview-section">
+      <!-- Metadata Bar: Station name, number of tests, and time of the last sample -->
+      <div class="overview-meta">
+        <div class="meta-item">
+          <span class="meta-label">Station:</span>
+          <!-- Dropdown populated by JavaScript with all stations found in the CSV -->
+          <select id="stationSelect" class="minimal-select">
+            <option value="all">All Stations</option>
+          </select>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Total Readings:</span>
+          <span id="totalReadingsCount" class="meta-val">0</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Latest Sample:</span>
+          <span id="latestTimestamp" class="meta-val">—</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Source:</span>
+          <span id="latestSource" class="meta-val badge-source">—</span>
+        </div>
+      </div>
+
+      <!-- Master WQI (Water Quality Index) Card -->
+      <div class="wqi-banner" id="wqiBanner">
+        <div class="wqi-score-block">
+          <span class="wqi-label">WATER QUALITY INDEX</span>
+          <div class="wqi-val-wrap">
+            <!-- JavaScript inserts the big score number here (e.g. 98) -->
+            <span id="wqiScore" class="wqi-score">--</span>
+            <span class="wqi-scale">/ 100</span>
+          </div>
+        </div>
+        <div class="wqi-status-block">
+          <!-- JavaScript gives this a colored badge: Optimal, Good, Warning, or Critical -->
+          <span id="wqiStatusBadge" class="wqi-badge">Calculating...</span>
+          <p id="wqiExplanation" class="wqi-desc">Evaluating incoming physical and chemical sensor telemetry.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SECTION 3: ECOLOGICAL DIAGNOSTICS (SCIENCE SMART CHECKS!)
+         What it does: Watches for real-world environmental health conditions:
+           1. Thermal Stress (Water temperature extremes)
+           2. Sediment Runoff (Muddy water surges during storms)
+           3. Acidification & Salinity (pH imbalance & dissolved mineral spikes)
+         ======================================================================= -->
+    <section class="diagnostics-section" id="diagnosticsSection">
+      <h2 class="section-title">Ecological & Operational Diagnostics</h2>
+      <div class="diagnostics-grid">
+        
+        <!-- Diagnostic Card 1: Thermal Stress -->
+        <div class="diag-card" id="diagThermal">
+          <div class="diag-header">
+            <span class="diag-icon">🌡️</span>
+            <h3 class="diag-title">Thermal Stress (Temp)</h3>
+          </div>
+          <p class="diag-desc" id="diagThermalDesc">Monitoring aquatic thermal limits and heat stratification.</p>
+          <span class="diag-status normal" id="diagThermalStatus">Safe / Normal</span>
+        </div>
+
+        <!-- Diagnostic Card 2: Sediment Runoff -->
+        <div class="diag-card" id="diagRunoff">
+          <div class="diag-header">
+            <span class="diag-icon">🌊</span>
+            <h3 class="diag-title">Sediment Runoff (Flow vs Turb)</h3>
+          </div>
+          <p class="diag-desc" id="diagRunoffDesc">Evaluating particulate suspension during flow surges.</p>
+          <span class="diag-status normal" id="diagRunoffStatus">Safe / Normal</span>
+        </div>
+
+        <!-- Diagnostic Card 3: Acidification & Salinity -->
+        <div class="diag-card" id="diagAcidSalinity">
+          <div class="diag-header">
+            <span class="diag-icon">🧪</span>
+            <h3 class="diag-title">Acid & Salinity Balance (pH & EC)</h3>
+          </div>
+          <p class="diag-desc" id="diagAcidSalinityDesc">Checking pH neutrality and dissolved mineral concentration.</p>
+          <span class="diag-status normal" id="diagAcidSalinityStatus">Safe / Normal</span>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SECTION 4: 5 PARAMETER TELEMETRY CARDS
+         ======================================================================= -->
+    <section class="metrics-section">
+      <h2 class="section-title">Live Parameter Telemetry (5 Metrics)</h2>
+      <div class="metrics-grid" id="metricsGrid">
+        <!-- Cards are automatically built by app.js from the latest CSV reading -->
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SECTION 5: TREND VISUALIZER (PURE HTML5 CANVAS CHART!)
+         What it does: Draws smooth line graphs directly onto an HTML5 <canvas>
+         Zero external charting libraries required!
+         ======================================================================= -->
+    <section class="chart-section">
+      <div class="chart-header">
+        <div>
+          <h2 class="section-title">Telemetry Trends</h2>
+          <span class="chart-subtitle">Historical time-series drawn via native HTML5 Canvas</span>
+        </div>
+        
+        <!-- Controls to change what line graph you want to see -->
+        <div class="chart-controls">
+          <label for="chartParamSelect" class="control-label">View:</label>
+          <select id="chartParamSelect" class="minimal-select">
+            <option value="wqi">WQI Index (0 - 100)</option>
+            <option value="temp_flow">Temperature & Flow Rate</option>
+            <option value="turb_flow">Turbidity & Flow Rate</option>
+            <option value="ph_ec">pH Level & Conductivity</option>
+            <option value="turbidity">Turbidity (NTU)</option>
+            <option value="ph">pH Level</option>
+            <option value="conductivity">Conductivity (µS/cm)</option>
+            <option value="temperature">Temperature (°C)</option>
+            <option value="flowRate">Flow Rate (m/s)</option>
+          </select>
+
+          <!-- Choose how many past readings to show on the graph -->
+          <label for="chartHistoryPoints" class="control-label">Points:</label>
+          <select id="chartHistoryPoints" class="minimal-select">
+            <option value="30">Last 30</option>
+            <option value="60" selected>Last 60</option>
+            <option value="120">Last 120</option>
+            <option value="all">All</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- The Canvas Element: A digital drawing surface like Microsoft Paint! -->
+      <div class="canvas-container">
+        <canvas id="trendCanvas"></canvas>
+        <!-- Tooltip box that pops up when you hover your mouse over the graph -->
+        <div id="chartTooltip" class="chart-tooltip" style="display: none;"></div>
+      </div>
+      <!-- Color legend indicating which color belongs to which sensor -->
+      <div class="chart-legend" id="chartLegend"></div>
+    </section>
+
+    <!-- =======================================================================
+         SECTION 6: TELEMETRY LOG TABLE (Spreadsheet View)
+         What it does: Displays all past readings in neat rows like Google Sheets
+         ======================================================================= -->
+    <section class="table-section">
+      <div class="table-header">
+        <h2 class="section-title">Telemetry Log (Latest Rows)</h2>
+        <!-- Search/Filter input box so you can search for a date or station name -->
+        <div class="table-actions">
+          <input type="text" id="tableFilter" class="minimal-input" placeholder="Filter rows by station or status...">
+          <button id="btnClearFilter" class="btn btn-sm btn-secondary">Clear</button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="telemetry-table" id="telemetryTable">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Station</th>
+              <th>Temp (°C)</th>
+              <th>Turb (NTU)</th>
+              <th>pH</th>
+              <th>EC (µS/cm)</th>
+              <th>Flow (m/s)</th>
+              <th>WQI</th>
+              <th>Status</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <!-- JavaScript inserts the rows of data inside this <tbody> -->
+          <tbody id="telemetryTableBody">
+            <tr>
+              <td colspan="10" class="table-empty">Loading telemetry data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <span id="tableRowsInfo">Showing 0 entries</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================================
+       SECTION 7: MANUAL ENTRY MODAL (Pop-Up Form)
+       What it does: Lets you type in a sample manually if you don't have the Arduino
+       plugged in right now.
+       ========================================================================= -->
+  <div id="entryModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Record Water Quality Sample</h3>
+        <button id="btnCloseModal" class="btn-close" title="Close window">&times;</button>
+      </div>
+
+      <!-- The Form: Type in the 8 numbers and hit Save -->
+      <form id="entryForm" class="entry-form">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="formStationId">Station ID</label>
+            <input type="text" id="formStationId" required value="station_arduino_01">
+          </div>
+          <div class="form-field">
+            <label for="formEnteredBy">Technician / Your Name</label>
+            <input type="text" id="formEnteredBy" required value="Junior Scientist">
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="formTemp">Temperature (°C) <span class="range-hint">Safe: 15-24</span></label>
+            <input type="number" step="0.1" id="formTemp" required value="20.5">
+          </div>
+          <div class="form-field">
+            <label for="formTurb">Turbidity (NTU) <span class="range-hint">Safe: 0-25</span></label>
+            <input type="number" step="0.1" id="formTurb" required value="4.2">
+          </div>
+          <div class="form-field">
+            <label for="formPH">pH Level (0 - 14) <span class="range-hint">Safe: 6.5-8.5</span></label>
+            <input type="number" step="0.01" id="formPH" required value="7.38">
+          </div>
+          <div class="form-field">
+            <label for="formCond">Conductivity (µS/cm) <span class="range-hint">Safe: 150-800</span></label>
+            <input type="number" step="1" id="formCond" required value="395">
+          </div>
+          <div class="form-field">
+            <label for="formFlow">Flow Rate (m/s) <span class="range-hint">Safe: 0.5-2.0</span></label>
+            <input type="number" step="0.01" id="formFlow" required value="1.28">
+          </div>
+        </div>
+
+        <div class="form-footer">
+          <button type="button" id="btnCancelModal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save to CSV</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       SECTION 8: CALIBRATION & LIVE TUNING MODAL (Pop-Up)
+       ========================================================================= -->
+  <div id="calibrationModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">Sensor Calibration & Live Tuning</h3>
+          <span class="modal-subtitle">Fine-tune probe variances with real-time + / – nudge adjustments</span>
+        </div>
+        <button id="btnCloseCalModal" class="btn-close" title="Close window">&times;</button>
+      </div>
+
+      <div class="cal-body">
+        <!-- Sensor 1: Temperature -->
+        <div class="cal-row" data-param="temperature">
+          <div class="cal-info">
+            <span class="cal-name">🌡️ Temperature</span>
+            <span class="cal-unit">Safe: 15.0 – 24.0 °C</span>
+          </div>
+          <div class="cal-preview">
+            <span class="cal-label">Raw:</span>
+            <span class="cal-raw" id="calRaw_temperature">—</span>
+          </div>
+          <div class="cal-controls">
+            <button type="button" class="btn-nudge btn-nudge-sub" data-param="temperature" title="Subtract 0.1°C">– 0.1</button>
+            <div class="cal-offset-pill">
+              <span class="cal-offset-label">Offset</span>
+              <span class="cal-offset-val" id="calOffset_temperature">+0.0 °C</span>
+            </div>
+            <button type="button" class="btn-nudge btn-nudge-add" data-param="temperature" title="Add 0.1°C">+ 0.1</button>
+          </div>
+          <div class="cal-output">
+            <span class="cal-label">Output:</span>
+            <strong class="cal-out-val" id="calOut_temperature">—</strong>
+          </div>
+        </div>
+
+        <!-- Sensor 2: Turbidity -->
+        <div class="cal-row" data-param="turbidity">
+          <div class="cal-info">
+            <span class="cal-name">🌊 Turbidity</span>
+            <span class="cal-unit">Safe: 0.0 – 25.0 NTU</span>
+          </div>
+          <div class="cal-preview">
+            <span class="cal-label">Raw:</span>
+            <span class="cal-raw" id="calRaw_turbidity">—</span>
+          </div>
+          <div class="cal-controls">
+            <button type="button" class="btn-nudge btn-nudge-sub" data-param="turbidity" title="Subtract 0.5 NTU">– 0.5</button>
+            <div class="cal-offset-pill">
+              <span class="cal-offset-label">Offset</span>
+              <span class="cal-offset-val" id="calOffset_turbidity">+0.0 NTU</span>
+            </div>
+            <button type="button" class="btn-nudge btn-nudge-add" data-param="turbidity" title="Add 0.5 NTU">+ 0.5</button>
+          </div>
+          <div class="cal-output">
+            <span class="cal-label">Output:</span>
+            <strong class="cal-out-val" id="calOut_turbidity">—</strong>
+          </div>
+        </div>
+
+        <!-- Sensor 3: pH Level -->
+        <div class="cal-row" data-param="ph">
+          <div class="cal-info">
+            <span class="cal-name">🧪 pH Level</span>
+            <span class="cal-unit">Safe: 6.50 – 8.50 pH</span>
+          </div>
+          <div class="cal-preview">
+            <span class="cal-label">Raw:</span>
+            <span class="cal-raw" id="calRaw_ph">—</span>
+          </div>
+          <div class="cal-controls">
+            <button type="button" class="btn-nudge btn-nudge-sub" data-param="ph" title="Subtract 0.05 pH">– 0.05</button>
+            <div class="cal-offset-pill">
+              <span class="cal-offset-label">Offset</span>
+              <span class="cal-offset-val" id="calOffset_ph">+0.00</span>
+            </div>
+            <button type="button" class="btn-nudge btn-nudge-add" data-param="ph" title="Add 0.05 pH">+ 0.05</button>
+          </div>
+          <div class="cal-output">
+            <span class="cal-label">Output:</span>
+            <strong class="cal-out-val" id="calOut_ph">—</strong>
+          </div>
+        </div>
+
+        <!-- Sensor 4: Conductivity (EC) -->
+        <div class="cal-row" data-param="conductivity">
+          <div class="cal-info">
+            <span class="cal-name">⚡ Conductivity (EC)</span>
+            <span class="cal-unit">Safe: 150 – 800 µS/cm</span>
+          </div>
+          <div class="cal-preview">
+            <span class="cal-label">Raw:</span>
+            <span class="cal-raw" id="calRaw_conductivity">—</span>
+          </div>
+          <div class="cal-controls">
+            <button type="button" class="btn-nudge btn-nudge-sub" data-param="conductivity" title="Subtract 5 µS/cm">– 5</button>
+            <div class="cal-offset-pill">
+              <span class="cal-offset-label">Offset</span>
+              <span class="cal-offset-val" id="calOffset_conductivity">+0 µS/cm</span>
+            </div>
+            <button type="button" class="btn-nudge btn-nudge-add" data-param="conductivity" title="Add 5 µS/cm">+ 5</button>
+          </div>
+          <div class="cal-output">
+            <span class="cal-label">Output:</span>
+            <strong class="cal-out-val" id="calOut_conductivity">—</strong>
+          </div>
+        </div>
+
+        <!-- Sensor 5: Flow Rate -->
+        <div class="cal-row" data-param="flowRate">
+          <div class="cal-info">
+            <span class="cal-name">💧 Flow Rate</span>
+            <span class="cal-unit">Safe: 0.50 – 2.00 m/s</span>
+          </div>
+          <div class="cal-preview">
+            <span class="cal-label">Raw:</span>
+            <span class="cal-raw" id="calRaw_flowRate">—</span>
+          </div>
+          <div class="cal-controls">
+            <button type="button" class="btn-nudge btn-nudge-sub" data-param="flowRate" title="Subtract 0.05 m/s">– 0.05</button>
+            <div class="cal-offset-pill">
+              <span class="cal-offset-label">Offset</span>
+              <span class="cal-offset-val" id="calOffset_flowRate">+0.00 m/s</span>
+            </div>
+            <button type="button" class="btn-nudge btn-nudge-add" data-param="flowRate" title="Add 0.05 m/s">+ 0.05</button>
+          </div>
+          <div class="cal-output">
+            <span class="cal-label">Output:</span>
+            <strong class="cal-out-val" id="calOut_flowRate">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer cal-footer">
+        <button type="button" id="btnResetCalibration" class="btn btn-secondary">↺ Reset All to Zero</button>
+        <button type="button" id="btnDoneCalibration" class="btn btn-primary">Done / Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       SECTION 9: HELP & CALCULATIONS MODAL (Pop-Up)
+       ========================================================================= -->
+  <div id="helpModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box modal-box-xl">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">WaterQuality Help &amp; Calculation Guide</h3>
+          <span class="modal-subtitle">How the monitoring system works, WQI math, and ecological diagnostics</span>
+        </div>
+        <button id="btnCloseHelpModal" class="btn-close" title="Close window">&times;</button>
+      </div>
+
+      <!-- Modal Navigation Tabs -->
+      <div class="help-tabs" role="tablist">
+        <button type="button" class="help-tab-btn active" data-help-tab="overview">🧭 How the Site Works</button>
+        <button type="button" class="help-tab-btn" data-help-tab="wqi">🧮 WQI Calculation</button>
+        <button type="button" class="help-tab-btn" data-help-tab="diagnostics">🔬 Diagnostics &amp; Sensor Math</button>
+      </div>
+
+      <div class="help-body">
+        <!-- TAB 1: HOW THE SITE WORKS -->
+        <div class="help-panel active" id="helpPanel_overview">
+          <h4 class="help-heading">End-to-End Telemetry Pipeline</h4>
+          <p class="help-text">
+            WaterQuality continuously reads physical and chemical sensor probes from an Arduino Uno, logs them to a local CSV file, and analyzes every reading directly in your browser.
+          </p>
+
+          <div class="help-pipeline">
+            <div class="help-step">
+              <span class="help-step-num">1</span>
+              <strong>Arduino Uno (5 Probes)</strong>
+              <span>Samples Temp, Turbidity, pH, TDS/EC, and Flow every 2 seconds.</span>
+            </div>
+            <div class="help-arrow">→</div>
+            <div class="help-step">
+              <span class="help-step-num">2</span>
+              <strong>USB Serial (9600 baud)</strong>
+              <span>Streams 5 CSV numbers per line (<code>temp,turb,ph,ec,flow</code>).</span>
+            </div>
+            <div class="help-arrow">→</div>
+            <div class="help-step">
+              <span class="help-step-num">3</span>
+              <strong>Python Logger</strong>
+              <span>Adds station ID &amp; UTC timestamp and appends to <code>data/telemetry.csv</code>.</span>
+            </div>
+            <div class="help-arrow">→</div>
+            <div class="help-step">
+              <span class="help-step-num">4</span>
+              <strong>Web Dashboard</strong>
+              <span>Applies calibration, computes WQI &amp; alarms, and draws live charts.</span>
+            </div>
+          </div>
+
+          <h4 class="help-heading">Dashboard Controls Guide</h4>
+          <div class="help-grid">
+            <div class="help-card">
+              <h5>🔄 Refresh &amp; Polling</h5>
+              <p>Automatically re-reads <code>data/telemetry.csv</code> every 2s, 5s, or 10s, or switch to <strong>Manual</strong> and click <strong>↻ Refresh</strong> anytime.</p>
+            </div>
+            <div class="help-card">
+              <h5>⚙️ Calibrate (Live Tuning)</h5>
+              <p>Applies real-time <code>+ / –</code> nudge offsets to each sensor. Offsets are saved in your browser (<code>localStorage</code>) and immediately recalculate the WQI score.</p>
+            </div>
+            <div class="help-card">
+              <h5>📂 Open CSV &amp; ⬇ Export</h5>
+              <p>Load any saved <code>.csv</code> log file from your computer without a server, or export the active dataset with WQI scores and status labels.</p>
+            </div>
+            <div class="help-card">
+              <h5>+ Manual Entry</h5>
+              <p>Record test values from lab strips or field checks directly into the dashboard and save them to <code>data/telemetry.csv</code>.</p>
+            </div>
+            <div class="help-card">
+              <h5>📈 Trend Visualizer</h5>
+              <p>Pure HTML5 Canvas line chart supporting single-sensor or paired views (WQI, Temp &amp; Flow, Turb &amp; Flow, pH &amp; EC) over 30, 60, 120, or all points.</p>
+            </div>
+            <div class="help-card">
+              <h5>📋 Station Filter &amp; Log Table</h5>
+              <p>Filter readings by station ID at the top or search the Telemetry Log table by station name, date, or health status.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: WQI CALCULATION -->
+        <div class="help-panel" id="helpPanel_wqi">
+          <h4 class="help-heading">Step 1: Base Sensor Weights</h4>
+          <p class="help-text">
+            <code>calculateWQI()</code> computes a <strong>0–100</strong> report card grade after applying any calibration offsets. Each of the 5 sensors has an importance weight summing to <strong>100% (1.00)</strong>:
+          </p>
+          <table class="help-table">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th>Weight</th>
+                <th>Share of Full Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>pH Level</strong></td><td><code>0.30</code></td><td>30%</td></tr>
+              <tr><td><strong>Turbidity</strong></td><td><code>0.25</code></td><td>25%</td></tr>
+              <tr><td><strong>Temperature</strong></td><td><code>0.20</code></td><td>20%</td></tr>
+              <tr><td><strong>Conductivity (EC)</strong></td><td><code>0.15</code></td><td>15%</td></tr>
+              <tr><td><strong>Flow Rate</strong></td><td><code>0.10</code></td><td>10%</td></tr>
+            </tbody>
+          </table>
+
+          <h4 class="help-heading">Step 2: Individual Sub-Scores (0–100)</h4>
+          <table class="help-table">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th>100 (Ideal)</th>
+                <th>85 / 80 (Good)</th>
+                <th>60 / 55 / 50 (Fair)</th>
+                <th>Low / Critical</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>pH</strong></td>
+                <td>7.0 – 7.8 &rarr; <strong>100</strong></td>
+                <td>6.5 – 8.5 &rarr; <strong>85</strong></td>
+                <td>6.0 – 9.0 &rarr; <strong>55</strong></td>
+                <td>Outside &rarr; <strong>20</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Turbidity (NTU)</strong></td>
+                <td>&le; 5 &rarr; <strong>100</strong></td>
+                <td>&le; 15 &rarr; <strong>85</strong></td>
+                <td>&le; 30 &rarr; <strong>60</strong></td>
+                <td>&le; 60 &rarr; <strong>30</strong>, &gt; 60 &rarr; <strong>10</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Temperature (&deg;C)</strong></td>
+                <td>16 – 21 &rarr; <strong>100</strong></td>
+                <td>14 – 24 &rarr; <strong>85</strong></td>
+                <td>10 – 27 &rarr; <strong>60</strong></td>
+                <td>Outside &rarr; <strong>25</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Conductivity (&mu;S/cm)</strong></td>
+                <td>180 – 500 &rarr; <strong>100</strong></td>
+                <td>120 – 750 &rarr; <strong>80</strong></td>
+                <td>80 – 1100 &rarr; <strong>50</strong></td>
+                <td>Outside &rarr; <strong>20</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Flow Rate (m/s)</strong></td>
+                <td>0.5 – 2.0 &rarr; <strong>100</strong></td>
+                <td>0.2 – 3.0 &rarr; <strong>80</strong></td>
+                <td>&gt; 3.0 – 4.5 &rarr; <strong>50</strong></td>
+                <td>&lt; 0.2 or &gt; 4.5 &rarr; <strong>30</strong></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h4 class="help-heading">Step 3: Dynamic Re-Weighting Formula</h4>
+          <p class="help-text">
+            If any sensor is unplugged (<code>N/A</code>), it is skipped rather than given a zero. Remaining sensor weights are scaled proportionally so they still total 100%, and the badge displays <code>(Partial: X/5 Sensors)</code>:
+          </p>
+          <div class="help-formula">
+            WQI = round( &Sigma; [ sub_score(k) &times; ( weight(k) / activeWeightSum ) ] )
+          </div>
+
+          <div class="help-grid">
+            <div class="help-example">
+              <h5>Example A — All 5 Sensors Connected</h5>
+              <p>pH <code>7.2</code> (100), Turbidity <code>10 NTU</code> (85), Temp <code>20&deg;C</code> (100), EC <code>350 &mu;S/cm</code> (100), Flow <code>1.0 m/s</code> (100).</p>
+              <p><code>(100&times;0.30) + (85&times;0.25) + (100&times;0.20) + (100&times;0.15) + (100&times;0.10) = 96.25</code></p>
+              <p><strong>Final Score: 96 — Optimal / Pristine</strong></p>
+            </div>
+            <div class="help-example">
+              <h5>Example B — Partial (2/5 Sensors)</h5>
+              <p>Only pH <code>7.2</code> (100, wt <code>0.30</code>) and Turbidity <code>25 NTU</code> (60, wt <code>0.25</code>) connected.</p>
+              <p><code>activeWeightSum = 0.55</code> &rarr; <code>100&times;(0.30/0.55) + 60&times;(0.25/0.55) = 81.82</code></p>
+              <p><strong>Final Score: 82 — Good / Normal (Partial: 2/5 Sensors)</strong></p>
+            </div>
+          </div>
+
+          <h4 class="help-heading">Step 4: Final WQI Status Tiers</h4>
+          <table class="help-table">
+            <thead>
+              <tr>
+                <th>Score Range</th>
+                <th>Status Label</th>
+                <th>Badge Color</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>90 – 100</strong></td><td>Optimal / Pristine</td><td><span class="metric-badge normal">Green</span></td></tr>
+              <tr><td><strong>75 – 89</strong></td><td>Good / Normal</td><td><span class="help-pill-blue">Blue</span></td></tr>
+              <tr><td><strong>55 – 74</strong></td><td>Moderate / Warning</td><td><span class="metric-badge warning">Yellow</span></td></tr>
+              <tr><td><strong>0 – 54</strong></td><td>Critical / Non-Compliant</td><td><span class="metric-badge critical">Red</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- TAB 3: DIAGNOSTICS & SENSOR MATH -->
+        <div class="help-panel" id="helpPanel_diagnostics">
+          <h4 class="help-heading">Ecological &amp; Operational Diagnostics</h4>
+          <p class="help-text">
+            Alongside the WQI score, <code>evaluateDiagnostics()</code> runs three cross-sensor science checks on every incoming reading:
+          </p>
+          <div class="help-grid">
+            <div class="help-card">
+              <h5>🌡️ Thermal Stress (Temp)</h5>
+              <p>Triggers <strong>THERMAL STRESS ALERT</strong> if Temperature is <code>&gt; 26.0 &deg;C</code> or <code>&lt; 10.0 &deg;C</code>, flagging warm-water oxygen loss or cold shock.</p>
+            </div>
+            <div class="help-card">
+              <h5>🌊 Sediment Runoff (Flow vs Turb)</h5>
+              <p>Triggers <strong>SEDIMENT SURGE</strong> when <code>Turbidity &gt; 25.0 NTU</code> <strong>and</strong> <code>Flow Rate &gt; 1.8 m/s</code> simultaneously (storm erosion).</p>
+            </div>
+            <div class="help-card">
+              <h5>🧪 Acid &amp; Salinity Balance (pH &amp; EC)</h5>
+              <p>Triggers <strong>BALANCE ALERT</strong> if <code>pH &lt; 6.5</code> or <code>&gt; 8.5</code>, or if <code>Conductivity &gt; 800</code> or <code>&lt; 100 &mu;S/cm</code>.</p>
+            </div>
+          </div>
+
+          <h4 class="help-heading">Arduino Hardware Sensor Conversions</h4>
+          <table class="help-table">
+            <thead>
+              <tr>
+                <th>Sensor &amp; Pin</th>
+                <th>Measurement Principle</th>
+                <th>Firmware Formula (<code>water_quality.ino</code>)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>DS18B20</strong> (Pin 2)</td>
+                <td>1-Wire Digital Probe</td>
+                <td>Direct 12-bit Celsius temperature reading (0.0625&deg;C resolution)</td>
+              </tr>
+              <tr>
+                <td><strong>SEN0189 Turbidity</strong> (A2)</td>
+                <td>Infrared Optical Scatter</td>
+                <td><code>NTU = (4.2 - V) &times; (100.0 / 3.7)</code>, clamped to <code>0–100 NTU</code></td>
+              </tr>
+              <tr>
+                <td><strong>HW-828 pH Probe</strong> (A0)</td>
+                <td>Op-Amp Glass Electrode</td>
+                <td><code>pH = 7.00 - ((V - 4.45) &times; 7.0)</code> centered at <code>4.45V</code> midpoint</td>
+              </tr>
+              <tr>
+                <td><strong>TDS / EC Probe</strong> (A1)</td>
+                <td>Conductivity (Temp-Compensated)</td>
+                <td><code>compV = V / (1 + 0.02 &times; (T - 25))</code> &rarr; cubic polynomial &rarr; <code>EC = TDS &times; 2.0</code></td>
+              </tr>
+              <tr>
+                <td><strong>DIGITEN FL-1208</strong> (Pin 3)</td>
+                <td>Hall-Effect Flow Turbine (ISR)</td>
+                <td><code>Flow(L/min) = Freq(Hz) / 7.5</code>; Velocity: <code>m/s = L/min &times; 0.212</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer cal-footer">
+        <span class="help-footer-note">Calculations run live in browser memory — adjust sensor offsets anytime via <strong>⚙️ Calibrate</strong>.</span>
+        <button type="button" id="btnDoneHelpModal" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Page Footer -->
+  <footer class="app-footer">
+    <p>Team Strykers | Innovation Project</p>
+  </footer>
+
+  <!-- SCRIPT TAG: Loads app.js which contains all the JavaScript logic -->
+  <script src="app.js?v=4"></script>
+</body>
+</html>

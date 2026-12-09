@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+tmp/
+.tmp.drivedownload/
+.tmp.driveupload/
+desktop.ini
+Thumbs.db
+.DS_Store

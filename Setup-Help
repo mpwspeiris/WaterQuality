@@ -1,0 +1,3 @@
+#Run this command on the new PC to list all COM ports with their names:
+
+python -c "import serial.tools.list_ports as lp; [print(p.device, '-', p.description) for p in lp.comports()]"
